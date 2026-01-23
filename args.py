@@ -1,4 +1,4 @@
-dataset='Facebook'
+dataset = 'android'  # 修改这里切换数据集: 'android', 'christianity', 'douban', 'twitter'
 isRegular=True
 # 划分数据集 
 folds=1
@@ -9,9 +9,36 @@ device='cuda'
 
 # 修改数据
 pick_T_num=1 #传播传播步数
-network_verNum=4039
-graph_num=1000
-Nodes_total_NUM = 4039* 1000
+
+# 数据集配置表 (自动加载)
+dataFeature = {
+    'android': {
+        'network_verNum': 9940,
+        'graph_num': 679,
+    },
+    'christianity': {
+        'network_verNum': 2897,
+        'graph_num': 587,
+    },
+    'douban': {
+        'network_verNum': 24688,
+        'graph_num': 3485,
+    },
+    'twitter': {
+        'network_verNum': 12627,
+        'graph_num': 3454,
+    },
+}
+
+# 自动从配置表中加载参数
+if dataset in dataFeature:
+    network_verNum = dataFeature[dataset]['network_verNum']
+    graph_num = dataFeature[dataset]['graph_num']
+    Nodes_total_NUM = network_verNum * graph_num
+    print(f"Loaded config for {dataset}: Nodes={network_verNum}, Graphs={graph_num}")
+else:
+    raise ValueError(f"Unknown dataset: {dataset}. Available: {list(dataFeature.keys())}")
+
 
 model='GAT'
 lr_GCN_CU=float(0.003)
@@ -55,8 +82,3 @@ data_Max_Min_processing = True
 # int(math.sqrt(args.network_verNum))
 bi_GRU=True
 GAT=True
-
-
-
-
-

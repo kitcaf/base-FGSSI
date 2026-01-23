@@ -77,9 +77,7 @@ class DataReader():
             lines = f.readlines()
         data = []
         for line in lines:
-            index_oneSim = line.split(' ')
-            index_oneSim.remove('\n')
-            index_int = [int(s) for s in index_oneSim]
+            index_int = [int(s) for s in line.strip().split()]
             data.append(index_int)
         return data
 
@@ -106,9 +104,7 @@ class DataReader():
         snapshots = []
         snapshot_oneSim = []
         for index in range(len(lines)):
-            snapshot = lines[index].split(' ')
-            snapshot.remove('\n')
-            snapshot_int = [int(float(s)) for s in snapshot]
+            snapshot_int = [int(float(s)) for s in lines[index].strip().split()]
             snapshot_oneSim.append(snapshot_int)
             if (index+1)%args.pick_T_num ==0:
                 snapshots.append(snapshot_oneSim)
@@ -125,9 +121,7 @@ class DataReader():
         feture_one_sim = []  # 198 row
         for graphx5_index in range(len(lines)):
             if graphx5_index % args.pick_T_num ==T_index:
-                feature_one_node = lines[graphx5_index].split(' ')
-                feature_one_node.remove('\n')
-                feature_one_node_int = [float(s) for s in feature_one_node]
+                feature_one_node_int = [float(s) for s in lines[graphx5_index].strip().split()]
 
                 for node_index in range(len(feature_one_node_int)):
                     feature_one_comp = []
@@ -147,9 +141,7 @@ class DataReader():
         fetures = []   # row: 500
         feture_one_sim = [] # 198 row
         for index in range(len(lines)):
-            feature_one_node = lines[index].split(' ')
-            feature_one_node.remove('\n')
-            feature_one_node_int = [float(s) for s in feature_one_node]
+            feature_one_node_int = [float(s) for s in lines[index].strip().split()]
 
             feature_one_comp = []
             if 1 - feature_one_node_int[0] > 0.9:

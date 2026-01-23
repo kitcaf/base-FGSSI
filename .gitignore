@@ -2,3 +2,4 @@
 /data/christianity/*
 /data/douban/*
 /data/twitter/*
+/__pycache__/*
