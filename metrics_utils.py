@@ -5,6 +5,7 @@
 
 import numpy as np
 from scipy.sparse.csgraph import shortest_path
+from sklearn.metrics import f1_score, precision_score, roc_auc_score
 
 
 def precompute_shortest_paths(adj_matrix):
@@ -210,3 +211,60 @@ def compute_all_metrics(
         'AED': aed_score,
         'num_sources': num_sources
     }
+
+
+def find_optimal_threshold_f1(cascade_data):
+    """
+    动态阈值搜索 (Per-Cascade Dynamic Threshold Search)
+    基于 F1 分数最大化寻找最佳阈值，并计算相应的 AUC 和 Precision。
+
+    参数：
+        cascade_data: 列表，每个元素为 (y_true, y_score) 的元组
+                     y_true: 真实标签数组
+                     y_score: 预测概率数组
+
+    返回：
+        best_th: 最佳阈值
+        avg_auc: 平均 AUC 分数
+        best_f1: 最佳 F1 分数
+        best_pre: 对应最佳 F1 下的 Precision 分数
+    """
+    if len(cascade_data) == 0:
+        return 0.5, 0.0, 0.0, 0.0
+
+    # 1. 计算 AUC (所有级联的平均值)
+    auc_list = []
+    for y_true, y_score in cascade_data:
+        # AUC 仅在至少有一个正样本和一个负样本时定义
+        if len(np.unique(y_true)) > 1:
+            try:
+                auc_list.append(roc_auc_score(y_true, y_score))
+            except ValueError:
+                pass 
+    avg_auc = np.mean(auc_list) if auc_list else 0.0
+
+    # 2. 动态阈值搜索最佳 F1
+    thresholds = np.arange(0.1, 0.95, 0.01)
+    best_th = 0.5
+    best_f1 = 0.0
+    best_pre = 0.0
+
+    for th in thresholds:
+        f1_list = []
+        pre_list = []
+        for y_true, y_score in cascade_data:
+            y_pred = (y_score > th).astype(int)
+            # 确保每个级联至少预测一个节点
+            if y_pred.sum() == 0 and len(y_score) > 0:
+                y_pred[np.argmax(y_score)] = 1
+            
+            f1_list.append(f1_score(y_true, y_pred, zero_division=0))
+            pre_list.append(precision_score(y_true, y_pred, zero_division=0))
+        
+        avg_f1 = np.mean(f1_list)
+        if avg_f1 > best_f1:
+            best_f1 = avg_f1
+            best_pre = np.mean(pre_list)
+            best_th = th
+    
+    return best_th, avg_auc, best_f1, best_pre
