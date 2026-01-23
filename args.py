@@ -5,7 +5,7 @@ folds=1
 train_ratio=0.6
 val_ratio=0.2
 test_ratio=0.2
-device='cuda'
+device='cude:0'
 
 # 修改数据
 pick_T_num=1 #传播传播步数

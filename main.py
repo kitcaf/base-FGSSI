@@ -28,7 +28,7 @@ def one_batch_thread(batch_index, T_index, A_hat, data, out_):  #data Batch*T*V*
     out_[batch_index, T_index, :, ] = A_hat @ data[batch_index, T_index, :, ]
 
 
-args.device = torch.device("cuda:1")
+args.device = torch.device(args.device)
 print(args.device)
 
 # torch.cuda.set_device(2)
@@ -41,8 +41,8 @@ loss_fn = F.cross_entropy
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = True
 torch.manual_seed(args.seed)
-torch.cuda.manual_seed(args.seed)
-torch.cuda.manual_seed_all(args.seed)
+# torch.cuda.manual_seed(args.seed)
+# torch.cuda.manual_seed_all(args.seed)
 rnd_state = np.random.RandomState(args.seed)
 # torch.autograd.set_detect_anomaly(True)
 
@@ -448,13 +448,17 @@ def mytest(test_loader):
 
 test_flag = False
 n_folds = args.folds
+print("Initializing DataReader...")
 datareader = DataReader(data_dir='./data/%s/' % args.dataset,
                         rnd_state=rnd_state,
                         folds=n_folds,
                         use_cont_node_attr=args.use_cont_node_attr) if test_flag is False else None
+print("DataReader initialized.")
 
 # 1. Restoring Matrix Information
-# prop_estimation(datareader)
+print("Starting prop_estimation...")
+prop_estimation(datareader)
+print("prop_estimation finished.")
 # network_W = torch.load('./data/modelpara.pth')['net_params']['weight'].detach().cpu().numpy()
 network_W = torch.load('./data/modelpara_trainingAvailable_abs_%s.pth' % args.dataset, map_location="cpu")['net_params']['weight'].to(args.device)
 # network_W = torch.load('./data/modelpara_trainingAvailable_abs.pth')['net_params']['weight'].to(args.device)

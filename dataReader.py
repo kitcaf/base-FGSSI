@@ -18,6 +18,7 @@ class DataReader():
         files = os.listdir(self.data_dir)
         data = {}
 
+        print("Loading adjacency list...")
         nodes = {i: (i // args.network_verNum) for i in range(args.Nodes_total_NUM)}
         graphs = {
             row: np.array([col for col in range((row - 1) * args.network_verNum, row * args.network_verNum)])
@@ -26,16 +27,19 @@ class DataReader():
         data['adj_list'] = np.array(self.read_graph_adj_regular(list(filter(lambda f: f.find('_A') >= 0, files))[0],
                                                            nodes, graphs))
 
+        print("Loading targets...")
         data['targets'] = np.array(
             self.read_source_index(
-                list(filter(lambda f: f.find('graph_labels') >= 0 or f.find('graph_attributes') >= 0, files))[0] ))
+                list(filter(lambda f: f.find('graph_labels') >= 0 or f.find('graph_attributes') >= 0, files))[0] ), dtype=object)
 
+        print("Loading snapshots...")
         data['snapshots'] = np.array(
             self.read_snapshots(
                 list(filter(lambda f: f.find('snapshots') >= 0, files))[0] ))
 
 
         for T in range(args.pick_T_num):
+            print(f"Loading features for T={T}...")
             feature_name = 'features_T' + str(T)
             data[feature_name] = np.array(
                     self.read_features_from_sanpshot(
@@ -43,6 +47,7 @@ class DataReader():
                     T
                 )
             )
+        print("All data loaded.")
 
         assert args.graph_num == data['targets'].shape[0] \
                == data['snapshots'].shape[0] == data['features_T0'].shape[0], 'invalid data'
