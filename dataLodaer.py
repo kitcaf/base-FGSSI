@@ -1,5 +1,7 @@
 import torch
 import copy
+import args
+import numpy as np
 
 class GraphData(torch.utils.data.Dataset):
     def __init__(self,
@@ -19,11 +21,12 @@ class GraphData(torch.utils.data.Dataset):
         self.labels = copy.deepcopy([data['targets'][i] for i in self.idx])
         # self.adj_list = copy.deepcopy([data['adj_list'][i] for i in self.idx])
         self.adj_list = copy.deepcopy([data['adj_list'][0]])
-        self.features_T0 = copy.deepcopy([data['features_T0'][i] for i in self.idx])
-        self.features_T1 = copy.deepcopy([data['features_T0'][i] for i in self.idx])
-        self.features_T2 = copy.deepcopy([data['features_T0'][i] for i in self.idx])
-        self.features_T3 = copy.deepcopy([data['features_T0'][i] for i in self.idx])
-        self.features_T4 = copy.deepcopy([data['features_T0'][i] for i in self.idx])
+        
+        self.features = []
+        for t in range(args.pick_T_num):
+            feature_name = 'features_T' + str(t)
+            # Ensure we are fetching the correct feature set corresponding to the time step
+            self.features.append(copy.deepcopy([data[feature_name][i] for i in self.idx]))
 
         print('%s: %d/%d' % (self.split.upper(), len(self.labels), len(data['targets'])))
 
@@ -32,15 +35,13 @@ class GraphData(torch.utils.data.Dataset):
 
 
     def __getitem__(self, index):
-
+        # Stack features to shape (T, N, F)
+        features_list = [torch.from_numpy(self.features[t][index]).float() for t in range(args.pick_T_num)]
+        features_stacked = torch.stack(features_list)
+        
         return [
                 torch.from_numpy(self.adj_list[0]).float(),
                 torch.from_numpy(self.labels[index]),
                 torch.from_numpy(self.snapshots[index]),
-
-                torch.from_numpy(self.features_T0[index]).float(),
-                torch.from_numpy(self.features_T1[index]).float(),
-                torch.from_numpy(self.features_T2[index]).float(),
-                torch.from_numpy(self.features_T3[index]).float(),
-                torch.from_numpy(self.features_T4[index]).float(),
+                features_stacked
         ]

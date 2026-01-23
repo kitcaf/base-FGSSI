@@ -55,7 +55,7 @@ def prop_estimation(datareader_all):
     for epoch in range(10):
         for i, snapshot_5 in enumerate(datareader_all.data['snapshots']):
             optimizer_prob.zero_grad()
-            snapshot_pred = prob_es_net(snapshot_5, [1, 2, 3, 4, 5])
+            snapshot_pred = prob_es_net(snapshot_5, list(range(1, args.pick_T_num + 1)))
             loss = prob_es_net.loss(snap_pred=snapshot_pred.float(), snapshot=snapshot_5)
             loss.backward()
             optimizer_prob.step()
@@ -182,7 +182,8 @@ def staticFea_abs(datareader_all):
 
 def collate_batch(batch):
     B = len(batch)
-    Chanels = batch[0][-1].shape[1]
+    # batch[0][3] is (T, N, F), so channels is at index 2
+    Chanels = batch[0][3].shape[2]
     N_nodes_max = args.network_verNum
 
     A = torch.zeros(1, N_nodes_max, N_nodes_max)
@@ -192,11 +193,7 @@ def collate_batch(batch):
     P = torch.zeros(B, args.pick_T_num, N_nodes_max)
     labels = torch.zeros(B, batch[0][1].shape[0])
     for b in range(B):
-        x[b, 0, :] = batch[b][3]
-        x[b, 1, :] = batch[b][4]
-        x[b, 2, :] = batch[b][5]
-        x[b, 3, :] = batch[b][6]
-        x[b, 4, :] = batch[b][7]
+        x[b, :, :, :] = batch[b][3]
         P[b, :, :] = batch[b][2]
         labels[b, :] = batch[b][1]
 
@@ -248,6 +245,14 @@ def F_score_computation(pred, labels_mul_hot, source_num):
                 F_score_one_B = F_score_one_B + 1 / (source_num)
         F_score_total += F_score_one_B
     return F_score_total/B
+
+def create_ADG(T, device):
+    ADG = torch.zeros(T, T).to(device)
+    for i in range(T):
+        for j in range(T):
+            if abs(i-j) <= 1:
+                ADG[i, j] = 1
+    return ADG
 
 def train(train_loader):
     matrixA = torch.from_numpy(train_loader.dataset.adj_list[0]).to(args.device)
@@ -312,15 +317,10 @@ def train(train_loader):
 
         pred_att = torch.zeros(data[3].shape[0], args.network_verNum, 2).to(args.device)
         if args.GAT is True:
+            ADG = create_ADG(args.pick_T_num, args.device)
             for B in range(data[3].shape[0]):
-
-                ADG = torch.tensor([[1, 1, 0, 0, 0],
-                                    [1, 1, 1, 0, 0],
-                                    [0, 1, 1, 1, 0],
-                                    [0, 0, 1, 1, 1],
-                                    [0, 0, 0, 1, 1]]).to(args.device)
-                pred_att[B, :, :] = GAT_model(pred[B, :, :, :], ADG)
-            pred = pred_att
+                pred_att[B, :, :] = GAT_model(pred[B, :, :, :], ADG)            
+                pred = pred_att
 
         else:
             pred = Attetion_M(pred, bidirectional=True)   # Batch, V, 2
@@ -395,13 +395,9 @@ def mytest(test_loader):
         # Attention
         pred_att = torch.zeros(data[3].shape[0], args.network_verNum, 2).to(args.device)
         if args.GAT is True:
+            ADG = create_ADG(args.pick_T_num, args.device)
             for B in range(data[3].shape[0]):
                 for V_index in range(args.network_verNum):
-                    ADG = torch.tensor([[1, 1, 0, 0, 0],
-                                        [1, 1, 1, 0, 0],
-                                        [0, 1, 1, 1, 0],
-                                        [0, 0, 1, 1, 1],
-                                        [0, 0, 0, 1, 1]]).to(args.device)
                     pred_att[B, V_index, :] = GAT_model(pred[B, :, V_index, :], ADG)
             pred = pred_att
         else:
@@ -474,18 +470,12 @@ network_W = torch.load('./data/modelpara_trainingAvailable_abs_%s.pth' % args.da
 # staticFea_relative(datareader)
 # staticFea_abs(datareader)
 dyn_feas = np.load('./data/static_Feas_%s.npy' % args.dataset)
-datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], dyn_feas[:, 0, :, :]), axis=2)
-datareader.data['features_T1'] = np.concatenate((datareader.data['features_T1'], dyn_feas[:, 1, :, :]), axis=2)
-datareader.data['features_T2'] = np.concatenate((datareader.data['features_T2'], dyn_feas[:, 2, :, :]), axis=2)
-datareader.data['features_T3'] = np.concatenate((datareader.data['features_T3'], dyn_feas[:, 3, :, :]), axis=2)
-datareader.data['features_T4'] = np.concatenate((datareader.data['features_T4'], dyn_feas[:, 4, :, :]), axis=2)
+for t in range(args.pick_T_num):
+    datareader.data['features_T' + str(t)] = np.concatenate((datareader.data['features_T' + str(t)], dyn_feas[:, t, :, :]), axis=2)
 
 feas_4567 = np.load('./data/static_Feas_%s_4567.npy' % args.dataset)
-datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], feas_4567[:, 0, :, :]), axis=2)
-datareader.data['features_T1'] = np.concatenate((datareader.data['features_T1'], feas_4567[:, 1, :, :]), axis=2)
-datareader.data['features_T2'] = np.concatenate((datareader.data['features_T2'], feas_4567[:, 2, :, :]), axis=2)
-datareader.data['features_T3'] = np.concatenate((datareader.data['features_T3'], feas_4567[:, 3, :, :]), axis=2)
-datareader.data['features_T4'] = np.concatenate((datareader.data['features_T4'], feas_4567[:, 4, :, :]), axis=2)
+for t in range(args.pick_T_num):
+    datareader.data['features_T' + str(t)] = np.concatenate((datareader.data['features_T' + str(t)], feas_4567[:, t, :, :]), axis=2)
 # ------------------------------------------------
 # datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], dyn_feas[:, 0, :, :]), axis=2)
 # datareader.data['features_T1'] = np.concatenate((datareader.data['features_T1'], dyn_feas[:, 1, :, :]), axis=2)
@@ -556,17 +546,14 @@ for fold_id in range(n_folds):
     print('N trainable parameters:', np.sum([p.numel() for p in train_params4]))
 
 
-    opt = torch.optim.Adam([
-        {'params': GCN_models_CU[0].parameters(), 'lr': args.lr_GCN_CU},
-        {'params': GCN_models_CU[1].parameters(), 'lr': args.lr_GCN_CU},
-        {'params': GCN_models_CU[2].parameters(), 'lr': args.lr_GCN_CU},
-        {'params': GCN_models_CU[3].parameters(), 'lr': args.lr_GCN_CU},
-        {'params': GCN_models_CU[4].parameters(), 'lr': args.lr_GCN_CU},
+    params_list = []
+    for model in GCN_models_CU:
+        params_list.append({'params': model.parameters(), 'lr': args.lr_GCN_CU})
+    
+    params_list.append({'params': GRU_model.parameters(), 'lr': args.lr_GRU})
+    params_list.append({'params': GAT_model.parameters(), 'lr': args.lr_GAT})
 
-        {'params': GRU_model.parameters(), 'lr': args.lr_GRU},
-
-        {'params': GAT_model.parameters(), 'lr': args.lr_GAT},
-    ])
+    opt = torch.optim.Adam(params_list)
     for epoch in range(args.epochs):
         for i in range(len(GCN_models_CU)):
             GCN_models_CU[i].train()

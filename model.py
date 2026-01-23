@@ -340,12 +340,21 @@ class GAT(nn.Module):
             x = F.elu(self.out_att(x, adj))
             return F.log_softmax(x, dim=1)
         else:
+            # Determine V from input x
+            if x.dim() == 3: # (T, V, F)
+                V = x.shape[1]
+            else: # (T, F)
+                V = 1
 
-            out_ = torch.zeros(args.network_verNum, args.pick_T_num, self.nclass).to(args.device)
+            out_ = torch.zeros(V, args.pick_T_num, self.nclass).to(args.device)
             for att in self.attentions:
                 out_ = out_ + F.elu(att(x, adj))
             out_ = out_/len(self.attentions)
             out_ = F.dropout(out_, self.dropout, training=self.training)
+            
+            # If V=1, squeeze to match expected output format if needed, 
+            # but GAT typically returns (V, C). 
+            # If input was (T, F), output (1, C) is correct.
             return F.softmax(out_[:, 0, :], dim=1)
 
 
@@ -378,54 +387,44 @@ class GraphAttentionLayer(nn.Module):
 
 
     def forward(self, h, adj, using_loop =False):
-        h_p = torch.transpose(h, 0, 1)
-        Wh = torch.matmul(h_p, self.W) # h.shape: (node, GRU_unit, in_features), Wh.shape: (node, GRU_unit, out_features)
-        alpha_ = torch.zeros(Wh.shape[0], Wh.shape[1], Wh.shape[1])
-        if using_loop is True:
-            for node_idx in range(Wh.shape[0]):
-                Wh_single = Wh[node_idx]
-                alpha_[node_idx, 0, 0] = torch.cat((Wh_single[0], Wh_single[0])) @ self.a
-                alpha_[node_idx, 0, 1] = torch.cat((Wh_single[0], Wh_single[1])) @ self.a
-
-                alpha_[node_idx, 1, 0] = torch.cat((Wh_single[1], Wh_single[0])) @ self.a
-                alpha_[node_idx, 1, 1] = torch.cat((Wh_single[1], Wh_single[1])) @ self.a
-                alpha_[node_idx, 1, 2] = torch.cat((Wh_single[1], Wh_single[2])) @ self.a
-
-                alpha_[node_idx, 2, 1] = torch.cat((Wh_single[2], Wh_single[1])) @ self.a
-                alpha_[node_idx, 2, 2] = torch.cat((Wh_single[2], Wh_single[2])) @ self.a
-                alpha_[node_idx, 2, 3] = torch.cat((Wh_single[2], Wh_single[3])) @ self.a
-
-                alpha_[node_idx, 3, 2] = torch.cat((Wh_single[3], Wh_single[2])) @ self.a
-                alpha_[node_idx, 3, 3] = torch.cat((Wh_single[3], Wh_single[3])) @ self.a
-                alpha_[node_idx, 3, 4] = torch.cat((Wh_single[3], Wh_single[4])) @ self.a
-
-                alpha_[node_idx, 4, 3] = torch.cat((Wh_single[4], Wh_single[3])) @ self.a
-                alpha_[node_idx, 4, 4] = torch.cat((Wh_single[4], Wh_single[4])) @ self.a
-        else:
-            qq = torch.cat((Wh[:, 0, :], Wh[:, 0, :]), dim=1)
-            qqq = qq @ self.a
-            alpha_[:, 0, 0] = (torch.cat((Wh[:, 0, :], Wh[:, 0, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 0, 1] = (torch.cat((Wh[:, 0, :], Wh[:, 1, :]), dim=1) @ self.a).squeeze(1)
-
-            alpha_[:, 1, 0] = (torch.cat((Wh[:, 1, :], Wh[:, 0, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 1, 1] = (torch.cat((Wh[:, 1, :], Wh[:, 1, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 1, 2] = (torch.cat((Wh[:, 1, :], Wh[:, 2, :]), dim=1) @ self.a).squeeze(1)
-
-            alpha_[:, 2, 1] = (torch.cat((Wh[:, 2, :], Wh[:, 1, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 2, 2] = (torch.cat((Wh[:, 2, :], Wh[:, 2, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 2, 3] = (torch.cat((Wh[:, 2, :], Wh[:, 3, :]), dim=1) @ self.a).squeeze(1)
-
-            alpha_[:, 3, 2] = (torch.cat((Wh[:, 3, :], Wh[:, 2, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 3, 3] = (torch.cat((Wh[:, 3, :], Wh[:, 3, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 3, 4] = (torch.cat((Wh[:, 3, :], Wh[:, 4, :]), dim=1) @ self.a).squeeze(1)
-
-            alpha_[:, 4, 3] = (torch.cat((Wh[:, 4, :], Wh[:, 3, :]), dim=1) @ self.a).squeeze(1)
-            alpha_[:, 4, 4] = (torch.cat((Wh[:, 4, :], Wh[:, 4, :]), dim=1) @ self.a).squeeze(1)
-
-        attention = F.softmax(alpha_, dim=2)
-        attention = F.dropout(attention, self.dropout, training=self.training).to(args.device)
+        input_dim = h.dim()
+        if input_dim == 2:
+            # (T, F) -> (T, 1, F)
+            h = h.unsqueeze(1)
+        
+        # h is (T, V, F). We process as (V, T, F)
+        h_p = h.transpose(0, 1) # (V, T, F)
+        
+        # Wh: (V, T, Out)
+        Wh = torch.matmul(h_p, self.W) 
+        
+        V, T, Out = Wh.shape
+        
+        # Prepare all combinations (V, T, T, 2*Out)
+        Wh_i = Wh.unsqueeze(2).expand(V, T, T, Out)
+        Wh_j = Wh.unsqueeze(1).expand(V, T, T, Out)
+        
+        a_input = torch.cat([Wh_i, Wh_j], dim=-1)
+        
+        # e: (V, T, T)
+        e = torch.matmul(a_input, self.a).squeeze(-1)
+        e = self.leakyrelu(e)
+        
+        # Broadcast adj if needed (1, T, T)
+        if adj.dim() == 2:
+            adj = adj.unsqueeze(0)
+            
+        zero_vec = -9e15 * torch.ones_like(e)
+        attention = torch.where(adj > 0, e, zero_vec)
+        
+        attention = F.softmax(attention, dim=2)
+        attention = F.dropout(attention, self.dropout, training=self.training)
+        
+        # h_prime: (V, T, Out)
         h_prime = torch.matmul(attention, Wh)
-
+        
+        # Keep (V, T, Out) as expected by GAT accumulator
+        
         if self.concat:
             return F.elu(h_prime)
         else:
