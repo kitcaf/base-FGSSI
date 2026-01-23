@@ -24,7 +24,13 @@ degree=False
 epochs=20
 batch_size=8
 bn=False
-folds=10
+
+# 划分数据集 
+folds=1
+train_ratio=0.6
+val_ratio=0.2
+test_ratio=0.2
+
 threads=0
 log_interval=10
 device='cuda'
