@@ -16,6 +16,7 @@ from dataLodaer import GraphData
 from model import GCN
 from model import Prop_esNet
 from model import GAT
+from metrics_utils import compute_all_metrics, precompute_shortest_paths
 
 from scipy.spatial import distance
 from torch.utils.data import DataLoader
@@ -346,6 +347,8 @@ def mytest(test_loader):
 
     start = time.time()
     test_loss, n_samples, F_score_total = 0, 0, 0
+    map_total, pk_total, aed_total = 0, 0, 0
+    
     for batch_idx, data in enumerate(test_loader):
         B = data[3].shape[0]
         for i in range(len(data)):
@@ -409,12 +412,51 @@ def mytest(test_loader):
 
         F_score_total += len(output) * F_score_computation(pred, labels_mul_hot,
                                     source_num=args.source_num)
+        
+        # Calculate new metrics: MAP, P@K, AED
+        # Iterate over batch to calculate metrics for each sample
+        for b in range(pred.shape[0]):
+            # Get probability scores for being source (class 1)
+            # pred is (Batch, 2, V)
+            prob_scores = pred[b, 1, :].detach().cpu().numpy()
+            true_labels = labels_mul_hot[b, :].cpu().numpy()
+            
+            # Determine infected area from the last snapshot input
+            # data[3] is (Batch, T, N, Channels), channel 1 is state (1 for infected)
+            # Use the last time step T=-1
+            infected_mask = data[3][b, -1, :, 1].cpu().numpy() == 1
+            infected_indices = np.where(infected_mask)[0]
+            
+            if len(infected_indices) > 0:
+                # Filter probabilities and labels to infected area
+                prob_infected = prob_scores[infected_indices]
+                label_infected = true_labels[infected_indices]
+                
+                num_infected = len(infected_indices)
+                num_sources = np.sum(label_infected)
+                
+                # Calculate metrics
+                metrics = compute_all_metrics(
+                    y_true_prob=prob_infected,
+                    y_true_binary=label_infected,
+                    map_top_k=num_infected,  # Rank all infected nodes
+                    pk_top_k=num_sources,    # K = number of sources
+                    aed_top_k=num_sources,   # K = number of sources
+                    dist_matrix=dist_matrix_global,
+                    node_indices=infected_indices
+                )
+                
+                map_total += metrics['MAP']
+                pk_total += metrics['P@K']
+                aed_total += metrics['AED']
+        
         if batch_idx % args.log_interval == 0 or batch_idx == len(test_loader) - 1  or 0 == 0:
             # print("\033[0;31;40m", 'aaaa', "\033[0m")
             print("\033[0;31;40m",
-                  'Test acc: [{}/{} ({:.0f}%)]\tLoss: {:.6f} (avg: {:.6f})\tF-score:{:.4f} \tsecond/iteration: {:.4f}'.format(
+                  'Test acc: [{}/{} ({:.0f}%)]\tLoss: {:.6f} (avg: {:.6f})\tF-score:{:.4f}\tMAP: {:.4f}\tP@K: {:.4f}\tAED: {:.4f} \tsecond/iteration: {:.4f}'.format(
                 n_samples, len(test_loader.dataset),
                 100. * (batch_idx + 1) / len(test_loader), loss_.item(), test_loss / n_samples, F_score_total / n_samples,
+                map_total / n_samples, pk_total / n_samples, aed_total / n_samples,
                 time_iter / (batch_idx + 1)),
                   "\033[0m")
 
@@ -466,6 +508,9 @@ datareader.data['features_T4'] = np.concatenate((datareader.data['features_T4'],
 # dice_M = Dice_similar(datareader.data['adj_list'][0]).to(args.device)
 # sys.exit(0)
 dice_M = torch.from_numpy(np.load('./data/Dice_facebook.npy')).to(args.device)
+
+# Precompute shortest paths for AED metric
+dist_matrix_global = precompute_shortest_paths(datareader.data['adj_list'][0])
 
 for fold_id in range(n_folds):
     loaders = []
