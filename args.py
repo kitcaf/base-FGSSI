@@ -8,7 +8,7 @@ test_ratio=0.2
 device='cuda'
 
 # 修改数据
-pick_T_num=5 #传播传播步数
+pick_T_num=1 #传播传播步数
 network_verNum=4039
 graph_num=1000
 Nodes_total_NUM = 4039* 1000

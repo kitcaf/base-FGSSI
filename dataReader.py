@@ -124,7 +124,7 @@ class DataReader():
         fetures = []   # row: 500
         feture_one_sim = []  # 198 row
         for graphx5_index in range(len(lines)):
-            if graphx5_index % 5 ==T_index:
+            if graphx5_index % args.pick_T_num ==T_index:
                 feature_one_node = lines[graphx5_index].split(' ')
                 feature_one_node.remove('\n')
                 feature_one_node_int = [float(s) for s in feature_one_node]
