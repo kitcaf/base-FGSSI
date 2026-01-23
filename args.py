@@ -1,6 +1,17 @@
 dataset='Facebook'
 isRegular=True
+# 划分数据集 
+folds=1
+train_ratio=0.6
+val_ratio=0.2
+test_ratio=0.2
+device='cuda'
 
+# 修改数据
+pick_T_num=5 #传播传播步数
+network_verNum=4039
+graph_num=1000
+Nodes_total_NUM = 4039* 1000
 
 model='GAT'
 lr_GCN_CU=float(0.003)
@@ -25,15 +36,9 @@ epochs=20
 batch_size=8
 bn=False
 
-# 划分数据集 
-folds=1
-train_ratio=0.6
-val_ratio=0.2
-test_ratio=0.2
-
 threads=0
 log_interval=10
-device='cuda'
+
 seed=111
 shuffle_nodes=False
 torch_geom=False
@@ -43,7 +48,7 @@ visualize=False
 use_cont_node_attr=True
 alpha=0.2
 using_ATT=False
-pick_T_num=5
+
 ndim = 3
 source_num = 404
 data_Max_Min_processing = True
@@ -53,7 +58,5 @@ GAT=True
 
 
 
-network_verNum=4039
-graph_num=1000
-Nodes_total_NUM = 4039* 1000
+
 

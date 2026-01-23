@@ -69,7 +69,7 @@ def prop_estimation(datareader_all):
                     loss_min = loss.item()
                     state = {'net': prob_es_net, 'net_params': prob_es_net.state_dict(),
                              'optimizer': optimizer_prob.state_dict(), 'epoch': epoch}
-                    torch.save(state, './data/modelpara_trainingAvailable_abs_facebook.pth')
+                    torch.save(state, './data/modelpara_trainingAvailable_abs_%s.pth' % args.dataset)
 
 
 
@@ -113,7 +113,7 @@ def dynamicFea(datareader_all):
                 influnce_data[graph_index, T_index, node_index, 3] = avg_infl - (torch.sum(node_influence_uninfe).cpu() / total_num)
                 # influnce_data[graph_index, T_index, node_index, 3] = 1 / (uninfe_infe_avg.cpu() * uninf_rate)
 
-    np.save('./data/dynamic_Feas_facebook.npy', influnce_data)
+    np.save('./data/dynamic_Feas_%s.npy' % args.dataset, influnce_data)
     return influnce_data
 
 
@@ -139,7 +139,7 @@ def staticFea_relative(datareader_all):
                 influnce_data[graph_index, T_index, node_index, 0] = inf_rate
                 influnce_data[graph_index, T_index, node_index, 1] = uninf_rate
 
-    np.save('./data/static_Feas_facebook.npy', influnce_data)
+    np.save('./data/static_Feas_%s.npy' % args.dataset, influnce_data)
     return influnce_data
 
 def staticFea_abs(datareader_all):
@@ -176,7 +176,7 @@ def staticFea_abs(datareader_all):
                 influnce_data[graph_index, T_index, node_index, 3] = uninf_rate
                 print(graph_index, "", T_index, "", influnce_data[graph_index, T_index, node_index, :])
 
-    np.save('./data/static_Feas_facebook.npy', influnce_data)
+    np.save('./data/static_Feas_%s.npy' % args.dataset, influnce_data)
     return influnce_data
 
 
@@ -216,7 +216,7 @@ def Dice_similar(adj):
                 s_i_j = 1 - distance.dice(adj[row], adj[col])
                 S[row][col] = s_i_j
                 S[col][row] = s_i_j
-    np.save('./data/Dice_facebook.npy', S.numpy())
+    np.save('./data/Dice_%s.npy' % args.dataset, S.numpy())
     return S
 
 
@@ -456,7 +456,7 @@ datareader = DataReader(data_dir='./data/%s/' % args.dataset,
 # 1. Restoring Matrix Information
 # prop_estimation(datareader)
 # network_W = torch.load('./data/modelpara.pth')['net_params']['weight'].detach().cpu().numpy()
-network_W = torch.load('./data/modelpara_trainingAvailable_abs.pth', map_location="cpu")['net_params']['weight'].to(args.device)
+network_W = torch.load('./data/modelpara_trainingAvailable_abs_%s.pth' % args.dataset, map_location="cpu")['net_params']['weight'].to(args.device)
 # network_W = torch.load('./data/modelpara_trainingAvailable_abs.pth')['net_params']['weight'].to(args.device)
 # network_W_batch = network_W.repeat(args.graph_num, 1, 1).detach().cpu().numpy()
 # datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], network_W_batch), axis=2)
@@ -469,14 +469,14 @@ network_W = torch.load('./data/modelpara_trainingAvailable_abs.pth', map_locatio
 # dynamicFea(datareader)
 # staticFea_relative(datareader)
 # staticFea_abs(datareader)
-dyn_feas = np.load('./data/static_Feas_facebook.npy')
+dyn_feas = np.load('./data/static_Feas_%s.npy' % args.dataset)
 datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], dyn_feas[:, 0, :, :]), axis=2)
 datareader.data['features_T1'] = np.concatenate((datareader.data['features_T1'], dyn_feas[:, 1, :, :]), axis=2)
 datareader.data['features_T2'] = np.concatenate((datareader.data['features_T2'], dyn_feas[:, 2, :, :]), axis=2)
 datareader.data['features_T3'] = np.concatenate((datareader.data['features_T3'], dyn_feas[:, 3, :, :]), axis=2)
 datareader.data['features_T4'] = np.concatenate((datareader.data['features_T4'], dyn_feas[:, 4, :, :]), axis=2)
 
-feas_4567 = np.load('./data/static_Feas_facebook_4567.npy')
+feas_4567 = np.load('./data/static_Feas_%s_4567.npy' % args.dataset)
 datareader.data['features_T0'] = np.concatenate((datareader.data['features_T0'], feas_4567[:, 0, :, :]), axis=2)
 datareader.data['features_T1'] = np.concatenate((datareader.data['features_T1'], feas_4567[:, 1, :, :]), axis=2)
 datareader.data['features_T2'] = np.concatenate((datareader.data['features_T2'], feas_4567[:, 2, :, :]), axis=2)
@@ -492,7 +492,7 @@ datareader.data['features_T4'] = np.concatenate((datareader.data['features_T4'],
 
 # dice_M = Dice_similar(datareader.data['adj_list'][0]).to(args.device)
 # sys.exit(0)
-dice_M = torch.from_numpy(np.load('./data/Dice_facebook.npy')).to(args.device)
+dice_M = torch.from_numpy(np.load('./data/Dice_%s.npy' % args.dataset)).to(args.device)
 
 # Precompute shortest paths for AED metric
 dist_matrix_global = precompute_shortest_paths(datareader.data['adj_list'][0])
