@@ -39,12 +39,20 @@ class Prop_esNet(Module):
 
 
     def reset_parameters(self):
-        for row in range(self.adj.shape[0]):
-            for col in range(self.adj.shape[0]):
-                if self.adj[row][col] < 0.5:
-                    self.weight.data[row][col] = 0
-                else:
-                    self.weight.data[row][col] = rand.choice([0.03, 0.05, 0.07, 0.1, 0.12])
+        # Vectorized initialization instead of double loop
+        print(f"Initializing weight matrix ({self.adj.shape[0]}x{self.adj.shape[1]})...")
+        
+        # Create random values for connected edges (ensure same device as weight)
+        device = self.weight.device
+        values = torch.tensor([0.03, 0.05, 0.07, 0.1, 0.12], device=device)
+        random_indices = torch.randint(0, len(values), self.adj.shape, device=device)
+        random_weights = values[random_indices]
+        
+        # Apply weights only where adjacency matrix has connections (>= 0.5)
+        # Ensure mask is on the same device as weight
+        mask = (self.adj >= 0.5).to(device)
+        self.weight.data = torch.where(mask, random_weights, torch.zeros_like(self.weight.data))
+        print(f"Initialized {mask.sum().item()} connections out of {self.adj.numel()} total")
 
 
     def forward(self, snapshot_vec_series, time_pick):
@@ -54,8 +62,18 @@ class Prop_esNet(Module):
         assert snapshot_vec_series.shape[1] == args.network_verNum, 'error'
 
         snapshot_vec_series = torch.from_numpy(snapshot_vec_series).float().to(args.device)
-        snap_next_pred = torch.zeros(args.pick_T_num-2, args.network_verNum, dtype=float).to(args.device)
-        for T_index in range(1, args.pick_T_num-1):
+        # Handle case where pick_T_num is too small
+        pred_steps = max(1, args.pick_T_num-2)  # Ensure at least 1 step for gradient flow
+        snap_next_pred = torch.zeros(pred_steps, args.network_verNum, dtype=float).to(args.device)
+        
+        # Special case for pick_T_num=1: create a dummy prediction with gradient connection
+        if args.pick_T_num == 1:
+            # Create a simple prediction that connects to model parameters
+            dummy_influence = torch.sum(self.weight * self.adj, dim=1)  # Connect to model weights
+            snap_next_pred[0] = torch.sigmoid(dummy_influence)  # Ensure gradient flow
+            return snap_next_pred
+        
+        for T_index in range(1, max(1, args.pick_T_num-1)):
             row_vec = snapshot_vec_series[T_index] - snapshot_vec_series[T_index-1]
             assert torch.sum(snapshot_vec_series[T_index]) == torch.sum(snapshot_vec_series[T_index-1]) \
                    + torch.sum(row_vec), 'error'
@@ -72,7 +90,9 @@ class Prop_esNet(Module):
                 neg_mul_temp = neg_mul.detach().cpu().numpy()
                 row_vec = torch.ones((args.network_verNum,)).to(args.device) - neg_mul
 
-            snap_next_pred[T_index - 1] = row_vec
+            # Only assign if we have valid prediction steps
+            if pred_steps > 0 and T_index - 1 < pred_steps:
+                snap_next_pred[T_index - 1] = row_vec
 
         return snap_next_pred
 
@@ -85,15 +105,16 @@ class Prop_esNet(Module):
 
 
     def parameters_correction(self):
-        for row in range(self.adj_cpu.shape[0]):
-            for col in range(self.adj_cpu.shape[0]):
-                if self.adj_cpu[row][col] < 0.5:
-                    self.weight.data[row][col] = 0
-                else:
-                    if self.weight.data[row][col] < 0:
-                        # self.weight.data[row][col] = Parameter(torch.tensor(0.01)) # 0
-                        self.weight.data[row][col] = Parameter( abs(self.weight.data[row][col]) )
-                        # self.weight.data[row][col] = Parameter(torch.tensor(0.01))
+        # Vectorized correction instead of double loop (much faster)
+        mask_connected = (self.adj_cpu >= 0.5)
+        
+        # Set weights to 0 for non-connected edges
+        self.weight.data = torch.where(torch.tensor(mask_connected).to(self.weight.device), 
+                                      self.weight.data, torch.zeros_like(self.weight.data))
+        
+        # Fix negative weights for connected edges
+        negative_mask = (self.weight.data < 0) & torch.tensor(mask_connected).to(self.weight.device)
+        self.weight.data = torch.where(negative_mask, torch.abs(self.weight.data), self.weight.data)
 
 
 class GraphConv(Module):

@@ -184,8 +184,8 @@ def compute_all_metrics(
         y_true_prob: 预测的概率值，numpy数组 (n_nodes,)
         y_true_binary: 真实的二值标签，numpy数组 (n_nodes,)
         map_top_k: MAP 计算时的截断长度（通常为感染节点数）
-        pk_top_k: P@K 的 K 值（通常取真实源点数）
-        aed_top_k: AED 计算截断长度（通常取真实源点数）
+        pk_top_k: P@K 的 K 值（通常取真实源点数 -- 样本的真实源点数）
+        aed_top_k: AED 计算截断长度（样本的真实源点数）
         dist_matrix: 预计算的最短路径矩阵 [N, N]
         adj_matrix: 邻接矩阵，若 dist_matrix 未提供会用它计算（开销大，不推荐）
         node_indices: 将当前位置映射回全图节点ID的索引列表/数组
@@ -267,4 +267,64 @@ def find_optimal_threshold_f1(cascade_data):
             best_pre = np.mean(pre_list)
             best_th = th
     
-    return best_th, avg_auc, best_f1, best_pre
+        
+    
+        return best_th, avg_auc, best_f1, best_pre
+    
+    
+    
+    
+    
+    def calculate_fixed_threshold_metrics(cascade_data, threshold):
+    
+        """
+    
+        计算给定阈值下的平均 F1 和 Precision
+    
+        
+    
+        参数：
+    
+            cascade_data: 列表，(y_true, y_score)
+    
+            threshold: 指定阈值
+    
+            
+    
+        返回：
+    
+            avg_f1, avg_pre
+    
+        """
+    
+        if len(cascade_data) == 0:
+    
+            return 0.0, 0.0
+    
+    
+    
+        f1_list = []
+    
+        pre_list = []
+    
+        for y_true, y_score in cascade_data:
+    
+            y_pred = (y_score > threshold).astype(int)
+    
+            # 确保每个级联至少预测一个节点 (与搜索时逻辑保持一致)
+    
+            if y_pred.sum() == 0 and len(y_score) > 0:
+    
+                y_pred[np.argmax(y_score)] = 1
+    
+            
+    
+            f1_list.append(f1_score(y_true, y_pred, zero_division=0))
+    
+            pre_list.append(precision_score(y_true, y_pred, zero_division=0))
+    
+        
+    
+        return np.mean(f1_list), np.mean(pre_list)
+    
+    

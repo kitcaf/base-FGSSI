@@ -59,7 +59,7 @@ filter_scale=1
 n_hidden=0
 n_hidden_edge=16
 degree=False
-epochs=20
+epochs=1
 batch_size=8
 bn=False
 

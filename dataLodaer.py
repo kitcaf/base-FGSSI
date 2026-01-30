@@ -39,9 +39,14 @@ class GraphData(torch.utils.data.Dataset):
         features_list = [torch.from_numpy(self.features[t][index]).float() for t in range(args.pick_T_num)]
         features_stacked = torch.stack(features_list)
         
+        # Ensure labels is numpy array (may be list from read_source_index)
+        labels = self.labels[index]
+        if isinstance(labels, list):
+            labels = np.array(labels)
+        
         return [
                 torch.from_numpy(self.adj_list[0]).float(),
-                torch.from_numpy(self.labels[index]),
+                torch.from_numpy(labels),
                 torch.from_numpy(self.snapshots[index]),
                 features_stacked
         ]
